@@ -1,0 +1,79 @@
+{
+  "model": "ensemble",
+  "val": {
+    "overall_accuracy": 0.989257,
+    "macro_f1": 0.98908,
+    "mean_iou": 0.978399,
+    "n_pixels": 888313,
+    "per_class": {
+      "other": {
+        "precision": 0.996098,
+        "recall": 0.982882,
+        "f1": 0.989446,
+        "iou": 0.979112,
+        "support": 264401
+      },
+      "corn": {
+        "precision": 0.992144,
+        "recall": 0.989193,
+        "f1": 0.990667,
+        "iou": 0.981506,
+        "support": 363113
+      },
+      "soybean": {
+        "precision": 0.978594,
+        "recall": 0.995809,
+        "f1": 0.987126,
+        "iou": 0.97458,
+        "support": 260799
+      }
+    },
+    "regions": [
+      "ne_mead"
+    ]
+  },
+  "test": {
+    "overall_accuracy": 0.995113,
+    "macro_f1": 0.990701,
+    "mean_iou": 0.981635,
+    "n_pixels": 919179,
+    "per_class": {
+      "other": {
+        "precision": 0.996734,
+        "recall": 0.999358,
+        "f1": 0.998044,
+        "iou": 0.996096,
+        "support": 669611
+      },
+      "corn": {
+        "precision": 0.993389,
+        "recall": 0.975723,
+        "f1": 0.984477,
+        "iou": 0.969428,
+        "support": 116573
+      },
+      "soybean": {
+        "precision": 0.988433,
+        "recall": 0.990736,
+        "f1": 0.989583,
+        "iou": 0.979381,
+        "support": 132995
+      }
+    },
+    "regions": [
+      "in_lafayette"
+    ]
+  },
+  "train_info": {
+    "run_id": "20261130-032409-t4",
+    "members": [
+      "unet",
+      "attention_unet"
+    ],
+    "weights": [
+      0.5,
+      0.5
+    ],
+    "method": "weighted mean of softmax probabilities, argmax"
+  }
+}

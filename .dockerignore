@@ -1,0 +1,12 @@
+# Keep the build context to code + config (data and outputs come from GCS).
+.git
+.github
+.dvc
+data/
+artifacts/
+reports/
+tests/
+cloud/
+**/__pycache__
+.pytest_cache
+*.md

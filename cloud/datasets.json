@@ -1,0 +1,12 @@
+{
+  "raw": {
+    "gs": "gs://xesa-cropmap/datasets/raw/25b5ded29373ae39e69a8c4c93fa9524",
+    "fuse": "/gcs/xesa-cropmap/datasets/raw/25b5ded29373ae39e69a8c4c93fa9524",
+    "dvc_md5": "25b5ded29373ae39e69a8c4c93fa9524.dir"
+  },
+  "chips": {
+    "gs": "gs://xesa-cropmap/datasets/chips/13b7f274e95e1d137ccd79db8deea00e",
+    "fuse": "/gcs/xesa-cropmap/datasets/chips/13b7f274e95e1d137ccd79db8deea00e",
+    "dvc_md5": "13b7f274e95e1d137ccd79db8deea00e.dir"
+  }
+}

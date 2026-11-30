@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit:
+    name: Unit tests (synthetic data)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"   # matches the TF 2.15 training image
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest tests/unit tests/models -q   # model gate reads committed reports/metrics/*.json
+
+  data:
+    name: Data checks (DVC data from GCS)
+    runs-on: ubuntu-latest
+    needs: unit
+    env:
+      HAS_GCP: ${{ secrets.GCP_SA_KEY != '' }}
+      REQUIRE_DATA: "1"
+    steps:
+      - name: Skip notice
+        if: env.HAS_GCP != 'true'
+        run: echo "::notice::GCP_SA_KEY secret not set; skipping data checks"
+      - uses: actions/checkout@v4
+        if: env.HAS_GCP == 'true'
+      - uses: actions/setup-python@v5
+        if: env.HAS_GCP == 'true'
+        with:
+          python-version: "3.11"   # matches the TF 2.15 training image
+          cache: pip
+      - uses: google-github-actions/auth@v2
+        if: env.HAS_GCP == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - name: Install
+        if: env.HAS_GCP == 'true'
+        run: pip install -r requirements.txt
+      - name: Pull data
+        if: env.HAS_GCP == 'true'
+        run: dvc pull
+      - name: Pipeline is up to date with code/config/data
+        if: env.HAS_GCP == 'true'
+        run: |
+          status="$(dvc status --json)"
+          echo "$status"
+          test "$status" = "{}" || { echo "::error::dvc.lock is stale; run 'dvc repro' and commit dvc.lock"; exit 1; }
+      - name: Raw + chip data checks
+        if: env.HAS_GCP == 'true'
+        run: pytest tests/data -q

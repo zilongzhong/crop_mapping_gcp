@@ -1,0 +1,70 @@
+{
+  "model": "majority",
+  "val": {
+    "overall_accuracy": 0.297644,
+    "macro_f1": 0.152915,
+    "mean_iou": 0.099215,
+    "n_pixels": 888313,
+    "per_class": {
+      "other": {
+        "precision": 0.297644,
+        "recall": 1.0,
+        "f1": 0.458745,
+        "iou": 0.297644,
+        "support": 264401
+      },
+      "corn": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "iou": 0.0,
+        "support": 363113
+      },
+      "soybean": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "iou": 0.0,
+        "support": 260799
+      }
+    },
+    "regions": [
+      "ne_mead"
+    ]
+  },
+  "test": {
+    "overall_accuracy": 0.728488,
+    "macro_f1": 0.280973,
+    "mean_iou": 0.242829,
+    "n_pixels": 919179,
+    "per_class": {
+      "other": {
+        "precision": 0.728488,
+        "recall": 1.0,
+        "f1": 0.842919,
+        "iou": 0.728488,
+        "support": 669611
+      },
+      "corn": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "iou": 0.0,
+        "support": 116573
+      },
+      "soybean": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "iou": 0.0,
+        "support": 132995
+      }
+    },
+    "regions": [
+      "in_lafayette"
+    ]
+  },
+  "train_info": {
+    "majority_class": "other"
+  }
+}

@@ -1,0 +1,15 @@
+# GPU training image, built in us-central1 as the least-privilege cropmap-builder account.
+#   gcloud builds submit --region=us-central1 --config=cloud/cloudbuild.yaml \
+#     --substitutions=_TAG=$(date -u +%Y%m%d-%H%M%S) .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_IMAGE}:${_TAG}", "."]
+images: ["${_IMAGE}:${_TAG}"]
+substitutions:
+  _IMAGE: us-central1-docker.pkg.dev/${PROJECT_ID}/cropmap/unet-train
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+  dynamicSubstitutions: true
+serviceAccount: projects/${PROJECT_ID}/serviceAccounts/cropmap-builder@${PROJECT_ID}.iam.gserviceaccount.com
+timeout: 2400s

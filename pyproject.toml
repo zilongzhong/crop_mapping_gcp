@@ -1,0 +1,10 @@
+[project]
+name = "crop-mapping-gcp"
+version = "0.1.0"
+requires-python = ">=3.11,<3.12"   # TF 2.15 does not support 3.12+
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = ["data: checks against real DVC-tracked data (needs `dvc pull`)"]

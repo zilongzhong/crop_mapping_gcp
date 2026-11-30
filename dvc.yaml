@@ -1,0 +1,96 @@
+# U-Net metrics come from Vertex AI runs (cloud/fetch_run.py) and are tracked in git.
+metrics:
+  - reports/metrics/unet.json
+  - reports/metrics/attention_unet.json
+  - reports/metrics/ensemble.json
+
+# ETL pipeline: validate raw -> make chips -> validate chips.  Run: `dvc repro`
+# The check stages run the same pytest suites as CI, so a failed check stops the pipeline.
+stages:
+  check_raw:
+    cmd: REQUIRE_DATA=1 python -m pytest tests/data/test_raw.py -q --junitxml=reports/check_raw.xml
+    deps:
+      - data/raw
+      - etl/config.py
+      - etl/raster.py
+      - tests/data/conftest.py
+      - tests/data/test_raw.py
+    params:
+      - config/unet.yaml:
+          - data
+          - checks
+          - split
+    outs:
+      - reports/check_raw.xml:
+          cache: false
+
+  make_chips:
+    cmd: python -m etl.chips --config config/unet.yaml
+    deps:
+      - data/raw
+      - etl
+      - reports/check_raw.xml   # runs only after the raw checks pass
+    params:
+      - config/unet.yaml:
+          - data
+          - chips
+          - split
+    outs:
+      - data/chips
+
+  check_chips:
+    cmd: REQUIRE_DATA=1 python -m pytest tests/data/test_chips.py -q --junitxml=reports/check_chips.xml
+    deps:
+      - data/chips
+      - tests/data/conftest.py
+      - tests/data/test_chips.py
+    outs:
+      - reports/check_chips.xml:
+          cache: false
+
+  baselines:
+    cmd: python -m models.baselines --config config/unet.yaml
+    deps:
+      - data/raw
+      - etl/config.py
+      - etl/raster.py
+      - evaluation/metrics.py
+      - models/baselines.py
+      - reports/check_raw.xml   # only on validated data
+    params:
+      - config/unet.yaml:
+          - data
+          - split
+          - baselines
+          - eval.splits
+          - eval.metrics_dir
+    metrics:
+      - reports/metrics/majority.json:
+          cache: false
+      - reports/metrics/random_forest.json:
+          cache: false
+    outs:
+      - reports/metrics/majority.confusion.json:
+          cache: false
+      - reports/metrics/random_forest.confusion.json:
+          cache: false
+      - artifacts/random_forest
+
+  check_models:
+    # Gate: same pixels for every model; U-Net / Attention U-Net must beat both baselines.
+    # U-Net metrics come from Vertex AI runs (cloud/submit_train.py -> cloud/fetch_run.py)
+    # and are committed to git; REQUIRE_MODELS=1 makes a missing model fail, not skip.
+    cmd: REQUIRE_MODELS=1 python -m pytest tests/models -q --junitxml=reports/check_models.xml
+    deps:
+      - reports/metrics/majority.json
+      - reports/metrics/random_forest.json
+      - reports/metrics/unet.json
+      - reports/metrics/attention_unet.json
+      - reports/metrics/ensemble.json
+      - tests/models/test_beat_baselines.py
+    params:
+      - config/unet.yaml:
+          - eval.must_beat
+    outs:
+      - reports/check_models.xml:
+          cache: false

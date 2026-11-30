@@ -1,0 +1,75 @@
+{
+  "model": "attention_unet",
+  "val": {
+    "overall_accuracy": 0.988442,
+    "macro_f1": 0.988127,
+    "mean_iou": 0.97654,
+    "n_pixels": 888313,
+    "per_class": {
+      "other": {
+        "precision": 0.995517,
+        "recall": 0.977727,
+        "f1": 0.986542,
+        "iou": 0.973442,
+        "support": 264401
+      },
+      "corn": {
+        "precision": 0.990669,
+        "recall": 0.991143,
+        "f1": 0.990906,
+        "iou": 0.981976,
+        "support": 363113
+      },
+      "soybean": {
+        "precision": 0.97847,
+        "recall": 0.995544,
+        "f1": 0.986933,
+        "iou": 0.974204,
+        "support": 260799
+      }
+    },
+    "regions": [
+      "ne_mead"
+    ]
+  },
+  "test": {
+    "overall_accuracy": 0.994585,
+    "macro_f1": 0.989906,
+    "mean_iou": 0.980083,
+    "n_pixels": 919179,
+    "per_class": {
+      "other": {
+        "precision": 0.996648,
+        "recall": 0.998759,
+        "f1": 0.997703,
+        "iou": 0.995416,
+        "support": 669611
+      },
+      "corn": {
+        "precision": 0.989151,
+        "recall": 0.977662,
+        "f1": 0.983373,
+        "iou": 0.96729,
+        "support": 116573
+      },
+      "soybean": {
+        "precision": 0.988881,
+        "recall": 0.988406,
+        "f1": 0.988643,
+        "iou": 0.977542,
+        "support": 132995
+      }
+    },
+    "regions": [
+      "in_lafayette"
+    ]
+  },
+  "train_info": {
+    "run_id": "20261130-032409-t4",
+    "epochs_run": 29,
+    "best_epoch": 14,
+    "best_val_chip_miou": 0.977331,
+    "train_seconds": 358.4,
+    "params": 7861943
+  }
+}

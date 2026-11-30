@@ -1,0 +1,86 @@
+# UNet crop-mapping config: data contract, checks, chipping and region split.
+
+version: 0.1.0               # model release; Makefile VERSION and the registry alias follow it
+
+data:
+  raw_dir: data/raw
+  regions_file: data/raw/cornbelt_regions.geojson
+  file_pattern: "cornbelt_{region}_2024.tif"
+  # Feature bands are named <feature>_<period>, e.g. b8_p2. They are selected by name.
+  features: [b2, b3, b4, b8, b11, b12, ndvi]
+  periods: [p1, p2, p3]
+  label_band: label
+  # Present in the raw rasters but never used as inputs. CDL is the label source (leakage).
+  extra_bands: [cdl]
+  classes: {0: other, 1: corn, 2: soybean}
+  ignore_index: 255
+  # Reprojection leaves empty corners (every feature == 0) that the GEE export
+  # labelled 0 ("other"). Remap them to ignore_index.
+  nodata_as_ignore: true
+
+checks:                     # thresholds used by tests/data
+  crs: EPSG:5070
+  resolution: 10            # metres
+  dtype: int16
+  reflectance_range: [0, 10000]   # S2 SR x 1e4; values outside are only warned about
+  ndvi_range: [-10000, 10000]     # NDVI x 1e4; values outside fail
+  max_out_of_range_frac: 0.001
+  max_nodata_frac: 0.25           # fraction of the scene with no imagery
+  min_aoi_coverage: 0.99          # fraction of the region polygon covered by the raster
+  min_class_frac: 0.01            # warn if a class is rarer than this in a region
+
+chips:
+  size: 128
+  stride: 64                # half-chip overlap
+  max_ignore_frac: 0.5      # drop chips with more than half ignore pixels
+  out_dir: data/chips
+
+split:                      # by region: a region may appear in only one split
+  train: [ia_ames, il_champaign, mn_mankato]
+  val: [ne_mead]
+  test: [in_lafayette]      # held out, never seen in training
+
+baselines:
+  random_forest:
+    samples_per_region: 50000   # random labelled (non-ignore) pixels from each train region
+    n_estimators: 200
+    max_depth: null
+    min_samples_leaf: 1
+    max_features: sqrt
+    n_jobs: -1
+    seed: 42
+
+eval:
+  # Every model is scored on the same pixels: all non-ignore pixels of each
+  # region raster, each pixel counted once (no chip overlap double counting).
+  splits: [val, test]           # test (in_lafayette) is the headline score
+  metrics_dir: reports/metrics  # <model>.json per model
+  must_beat:
+    split: test
+    baselines: [majority, random_forest]
+    models: [unet, attention_unet, ensemble]
+    metrics: [overall_accuracy, macro_f1, mean_iou]
+
+model:                      # shared by unet and attention_unet (attention gates on skips)
+  base_filters: 32
+  depth: 4                  # 4 down-samplings: input H/W must be multiples of 16
+  dropout: 0.1              # spatial dropout in the bottleneck
+
+train:
+  batch_size: 16
+  epochs: 80
+  learning_rate: 1.0e-3
+  early_stopping_patience: 15   # on val (ne_mead) mean IoU
+  reduce_lr_patience: 5
+  augment: true                 # random 90-degree rotations + flips
+  class_weight: none            # none | balanced (inverse class frequency in the loss)
+  seed: 42
+
+predict:                    # full-raster inference for scoring (and later Earth Engine)
+  tile: 128
+  stride: 64                # overlapping tiles, softmax blended with a Hann window
+  batch_size: 32
+
+ensemble:                   # soft voting over the trained U-Nets
+  members: [unet, attention_unet]
+  weights: [0.5, 0.5]       # weighted mean of softmax probabilities, then argmax (not tuned on test)

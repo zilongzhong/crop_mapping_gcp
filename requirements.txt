@@ -1,0 +1,6 @@
+numpy>=1.24,<2      # TF 2.15 (training/serving image) needs numpy < 2
+rasterio>=1.4
+pyyaml>=6.0
+pytest>=8.0
+scikit-learn>=1.4
+dvc[gs]>=3.50

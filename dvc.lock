@@ -1,0 +1,315 @@
+schema: '2.0'
+stages:
+  check_raw:
+    cmd: REQUIRE_DATA=1 python -m pytest tests/data/test_raw.py -q 
+      --junitxml=reports/check_raw.xml
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 25b5ded29373ae39e69a8c4c93fa9524.dir
+      size: 332526990
+      nfiles: 6
+    - path: etl/config.py
+      hash: md5
+      md5: ebfd59f330141eb25535c89f3eccff09
+      size: 703
+    - path: etl/raster.py
+      hash: md5
+      md5: 9e9f8c0e68c2ee63770df8c6176767b2
+      size: 1176
+    - path: tests/data/conftest.py
+      hash: md5
+      md5: 41aef28ba227747099bdd35eb2dfeaa7
+      size: 1393
+    - path: tests/data/test_raw.py
+      hash: md5
+      md5: d290839a4d8c788fd22224bcff69d1c5
+      size: 6525
+    params:
+      config/unet.yaml:
+        checks:
+          crs: EPSG:5070
+          resolution: 10
+          dtype: int16
+          reflectance_range:
+          - 0
+          - 10000
+          ndvi_range:
+          - -10000
+          - 10000
+          max_out_of_range_frac: 0.001
+          max_nodata_frac: 0.25
+          min_aoi_coverage: 0.99
+          min_class_frac: 0.01
+        data:
+          raw_dir: data/raw
+          regions_file: data/raw/cornbelt_regions.geojson
+          file_pattern: cornbelt_{region}_2024.tif
+          features:
+          - b2
+          - b3
+          - b4
+          - b8
+          - b11
+          - b12
+          - ndvi
+          periods:
+          - p1
+          - p2
+          - p3
+          label_band: label
+          extra_bands:
+          - cdl
+          classes:
+            0: other
+            1: corn
+            2: soybean
+          ignore_index: 255
+          nodata_as_ignore: true
+        split:
+          train:
+          - ia_ames
+          - il_champaign
+          - mn_mankato
+          val:
+          - ne_mead
+          test:
+          - in_lafayette
+    outs:
+    - path: reports/check_raw.xml
+      hash: md5
+      md5: 4ab87e3dbcdebb661677dc9e1b2e621f
+      size: 7853
+  make_chips:
+    cmd: python -m etl.chips --config config/unet.yaml
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 25b5ded29373ae39e69a8c4c93fa9524.dir
+      size: 332526990
+      nfiles: 6
+    - path: etl
+      hash: md5
+      md5: 68305b0c09f1002650cf96c806999028.dir
+      size: 7216
+      nfiles: 4
+    - path: reports/check_raw.xml
+      hash: md5
+      md5: 4ab87e3dbcdebb661677dc9e1b2e621f
+      size: 7853
+    params:
+      config/unet.yaml:
+        chips:
+          size: 128
+          stride: 64
+          max_ignore_frac: 0.5
+          out_dir: data/chips
+        data:
+          raw_dir: data/raw
+          regions_file: data/raw/cornbelt_regions.geojson
+          file_pattern: cornbelt_{region}_2024.tif
+          features:
+          - b2
+          - b3
+          - b4
+          - b8
+          - b11
+          - b12
+          - ndvi
+          periods:
+          - p1
+          - p2
+          - p3
+          label_band: label
+          extra_bands:
+          - cdl
+          classes:
+            0: other
+            1: corn
+            2: soybean
+          ignore_index: 255
+          nodata_as_ignore: true
+        split:
+          train:
+          - ia_ames
+          - il_champaign
+          - mn_mankato
+          val:
+          - ne_mead
+          test:
+          - in_lafayette
+    outs:
+    - path: data/chips
+      hash: md5
+      md5: 13b7f274e95e1d137ccd79db8deea00e.dir
+      size: 837699186
+      nfiles: 11
+  check_chips:
+    cmd: REQUIRE_DATA=1 python -m pytest tests/data/test_chips.py -q 
+      --junitxml=reports/check_chips.xml
+    deps:
+    - path: data/chips
+      hash: md5
+      md5: 13b7f274e95e1d137ccd79db8deea00e.dir
+      size: 837699186
+      nfiles: 11
+    - path: tests/data/conftest.py
+      hash: md5
+      md5: 41aef28ba227747099bdd35eb2dfeaa7
+      size: 1393
+    - path: tests/data/test_chips.py
+      hash: md5
+      md5: 74d24f5b726ef183610e044147e9aadc
+      size: 4134
+    outs:
+    - path: reports/check_chips.xml
+      hash: md5
+      md5: a12a45bbf80a90c612a50344f1881b8a
+      size: 2785
+  baselines:
+    cmd: python -m models.baselines --config config/unet.yaml
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 25b5ded29373ae39e69a8c4c93fa9524.dir
+      size: 332526990
+      nfiles: 6
+    - path: etl/config.py
+      hash: md5
+      md5: ebfd59f330141eb25535c89f3eccff09
+      size: 703
+    - path: etl/raster.py
+      hash: md5
+      md5: 9e9f8c0e68c2ee63770df8c6176767b2
+      size: 1176
+    - path: evaluation/metrics.py
+      hash: md5
+      md5: e955c5f01e0ad24f1fee7581fef5ec84
+      size: 2702
+    - path: models/baselines.py
+      hash: md5
+      md5: cf0d7e8ea740141bc9600fed6b2a35b9
+      size: 5274
+    - path: reports/check_raw.xml
+      hash: md5
+      md5: 4ab87e3dbcdebb661677dc9e1b2e621f
+      size: 7853
+    params:
+      config/unet.yaml:
+        baselines:
+          random_forest:
+            samples_per_region: 50000
+            n_estimators: 200
+            max_depth:
+            min_samples_leaf: 1
+            max_features: sqrt
+            n_jobs: -1
+            seed: 42
+        data:
+          raw_dir: data/raw
+          regions_file: data/raw/cornbelt_regions.geojson
+          file_pattern: cornbelt_{region}_2024.tif
+          features:
+          - b2
+          - b3
+          - b4
+          - b8
+          - b11
+          - b12
+          - ndvi
+          periods:
+          - p1
+          - p2
+          - p3
+          label_band: label
+          extra_bands:
+          - cdl
+          classes:
+            0: other
+            1: corn
+            2: soybean
+          ignore_index: 255
+          nodata_as_ignore: true
+        eval.metrics_dir: reports/metrics
+        eval.splits:
+        - val
+        - test
+        split:
+          train:
+          - ia_ames
+          - il_champaign
+          - mn_mankato
+          val:
+          - ne_mead
+          test:
+          - in_lafayette
+    outs:
+    - path: artifacts/random_forest
+      hash: md5
+      md5: 65c8dd74a36cbeff0a421bb4302df84d.dir
+      size: 120203
+      nfiles: 2
+    - path: reports/metrics/majority.confusion.json
+      hash: md5
+      md5: 0548eeffc5013876316970235d2c8d83
+      size: 116
+    - path: reports/metrics/majority.json
+      hash: md5
+      md5: ceed2344da572174be48bb00e19c4eab
+      size: 1337
+    - path: reports/metrics/random_forest.confusion.json
+      hash: md5
+      md5: f148d0d90b7ce9c65b402647a5bba5f0
+      size: 145
+    - path: reports/metrics/random_forest.json
+      hash: md5
+      md5: e262b569c1cdcc3395150210fa7862cc
+      size: 1429
+  check_models:
+    cmd: REQUIRE_MODELS=1 python -m pytest tests/models -q 
+      --junitxml=reports/check_models.xml
+    deps:
+    - path: reports/metrics/attention_unet.json
+      hash: md5
+      md5: 45b0288be8aa27e2dde113f1f3eb1c10
+      size: 1566
+    - path: reports/metrics/ensemble.json
+      hash: md5
+      md5: 0ced56d2ac6ecde5771740b3d4d61d24
+      size: 1600
+    - path: reports/metrics/majority.json
+      hash: md5
+      md5: ceed2344da572174be48bb00e19c4eab
+      size: 1337
+    - path: reports/metrics/random_forest.json
+      hash: md5
+      md5: e262b569c1cdcc3395150210fa7862cc
+      size: 1429
+    - path: reports/metrics/unet.json
+      hash: md5
+      md5: 68c07129d052d0c119b223d65d03b2e6
+      size: 1555
+    - path: tests/models/test_beat_baselines.py
+      hash: md5
+      md5: d0d6ba028c821d9e6182676c52342f53
+      size: 3234
+    params:
+      config/unet.yaml:
+        eval.must_beat:
+          split: test
+          baselines:
+          - majority
+          - random_forest
+          models:
+          - unet
+          - attention_unet
+          - ensemble
+          metrics:
+          - overall_accuracy
+          - macro_f1
+          - mean_iou
+    outs:
+    - path: reports/check_models.xml
+      hash: md5
+      md5: 6bb8a29498b42e41b73b1594639a7ceb
+      size: 1590
