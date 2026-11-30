@@ -8,6 +8,78 @@ and Minnesota, versions are chosen on Nebraska, and it is tested on Indiana, whi
 training. Training runs on Vertex AI, the model is served from a Vertex AI endpoint, and Google Earth
 Engine displays the maps. Details and limitations: [MODEL_CARD.md](MODEL_CARD.md).
 
+## Workflow
+
+```mermaid
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+flowchart TD
+  A["1. Data checks<br/>pytest on raw rasters"] --> B["2. Chips<br/>128 px, region split"]
+  B --> C["3. Baselines<br/>majority, random forest"]
+  B --> D["4. Train on Vertex AI<br/>U-Net, Spot T4"]
+  C --> E["5. Gate<br/>U-Nets must beat baselines"]
+  D --> E
+  E --> F["6. Register and deploy<br/>Model Registry, endpoint"]
+  F --> G["7. Earth Engine app<br/>and parity check"]
+```
+
+All steps run from the repository root; `make help` lists every target.
+
+**Set up (once)**
+```bash
+conda create -n cropmap python=3.11 && conda activate cropmap
+pip install -r requirements.txt
+gcloud auth login && gcloud auth application-default login
+dvc pull                                   # raw rasters and chips from GCS
+```
+
+**Steps 1, 2, 3 and 5: data checks, chips, baselines, gate (local)**
+```bash
+make repro                                 # dvc repro: raw checks -> chips -> chip checks -> baselines -> gate
+make test                                  # unit tests + gate (also run by GitHub Actions on every push)
+```
+
+**Step 4: train on Vertex AI**
+```bash
+make docker-push                           # build the GPU training image (Cloud Build -> Artifact Registry)
+make stage-data                            # DVC data -> versioned GCS folders the job reads
+make vertex-train GPU=T4                   # Spot T4 job: U-Net + Attention U-Net
+make vertex-status                         # repeat until JOB_STATE_SUCCEEDED
+make fetch ensemble figures                # metrics, maps and models; soft-voting ensemble; figure
+make repro                                 # step 5 again with the new metrics
+```
+
+**Step 6: register and deploy**
+```bash
+make push-model upload-model               # Earth Engine-compatible SavedModel -> GCS -> Model Registry
+make promote V=v0-2-0                      # point alias "prod" at this version
+make deploy                                # endpoint, about 15 minutes; billed while deployed
+make predict-test                          # Earth Engine-format requests to the endpoint
+make undeploy                              # remove the model from the endpoint when done
+```
+
+**Step 7: Earth Engine app and parity**
+```bash
+make ee-assets                             # once: the five input rasters as Earth Engine assets
+make maps                                  # precomputed U-Net maps as assets (the app's static mode)
+# publish ee/predict_on_map.js from the Code Editor as an app
+make parity EE=data/ee/unet_ee_in_lafayette_v0-2-0.tif   # after a live-mode export from the script
+```
+
+**New version or rollback**
+```bash
+# edit config/unet.yaml: change one setting and bump `version` (e.g. 0.3.0)
+make docker-push vertex-train MODELS=unet  # then wait: make vertex-status
+make fetch repro
+dvc metrics diff v0.2.0                    # compare with the current release; choose on Nebraska
+make push-model upload-model && make promote V=v0-3-0 && make deploy
+make promote V=v0-2-0 && make deploy       # roll back
+```
+
+**Refresh results**
+```bash
+make results gallery                       # tables below and in MODEL_CARD.md; Earth Engine figure
+```
+
 ## Results
 
 <!-- results:start -->
@@ -32,41 +104,6 @@ Earth Engine parity (unet_ee_in_lafayette_v0-1-0.tif): 99.96% class agreement wi
 - Version 0.2.0 (class-weighted loss) is in production. It beat 0.1.0 on Nebraska by 0.0012 mean IoU,
   with one training run per version.
 - The Earth Engine map served through the endpoint matches the local pipeline.
-
-## Workflow
-
-```mermaid
-%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
-flowchart TD
-  A["1. Data checks<br/>pytest on raw rasters"] --> B["2. Chips<br/>128 px, region split"]
-  B --> C["3. Baselines<br/>majority, random forest"]
-  B --> D["4. Train on Vertex AI<br/>U-Net, Spot T4"]
-  C --> E["5. Gate<br/>U-Nets must beat baselines"]
-  D --> E
-  E --> F["6. Register and deploy<br/>Model Registry, endpoint"]
-  F --> G["7. Earth Engine app<br/>and parity check"]
-```
-
-1. **Set up:** `conda create -n cropmap python=3.11`, `pip install -r requirements.txt`,
-   `gcloud auth application-default login`, `dvc pull`.
-2. **Check data, make chips, run baselines:** `make repro` (raw-data checks, 128 px chips, chip checks,
-   majority class and random forest, model gate).
-3. **Train on Vertex AI:** `make docker-push stage-data vertex-train GPU=T4`, then `make fetch ensemble figures`.
-4. **Test:** `make test`. U-Net, Attention U-Net and the ensemble must beat both baselines on Indiana;
-   GitHub Actions runs this on every push.
-5. **Register and deploy:** `make push-model upload-model`, `make promote V=v0-2-0`, `make deploy`,
-   then `make predict-test`.
-6. **Earth Engine:** `make ee-assets maps`, publish `ee/predict_on_map.js` as an app, check it with
-   `make parity EE=data/ee/<export>.tif`.
-7. **New version or rollback:** change a setting and `version` in `config/unet.yaml`, retrain, choose on
-   Nebraska. Roll back with `make promote V=v0-1-0 && make deploy`.
-8. **Refresh results:** `make results gallery`. `make help` lists every target.
-
-## Cost and cleanup
-
-- Training runs on a Spot T4 GPU, about 7 minutes per model.
-- The endpoint is billed per node-hour only while a model is deployed: `make deploy` before a live demo,
-  `make undeploy` after. The static Earth Engine app costs nothing.
 
 ## Links
 
