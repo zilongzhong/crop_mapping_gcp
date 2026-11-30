@@ -36,7 +36,7 @@ docker-build:    ## build the CPU variant of the training image
 docker-smoke:    ## 1 epoch x 2 steps + full-raster scoring, both models, in the CPU image
 	rm -rf artifacts/smoke && mkdir -p artifacts/smoke
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $(CURDIR)/data:/data:ro \
-	  -v $(CURDIR)/artifacts/smoke:/out $(CPU_IMAGE) --chips-dir /data/chips --raw-dir /data/raw \
+	  -v $(CURDIR)/artifacts/smoke:/out $(CPU_IMAGE) train --chips-dir /data/chips --raw-dir /data/raw \
 	  --out-dir /out --run-id smoke --epochs 1 --max-steps 2 $(TF_QUIET) | tail -6
 docker-push:     ## build the GPU image on Cloud Build (as cropmap-builder) and push to Artifact Registry
 	gcloud builds submit --region=$(REGION) --config=cloud/cloudbuild.yaml --substitutions=_TAG=$(TAG) .
@@ -108,3 +108,25 @@ parity:          ## EE export vs local pipeline, e.g. make parity EE=data/ee/une
 	$(PY) -m evaluation.parity --ee $(EE)
 results:         ## results tables from saved metrics -> README.md and MODEL_CARD.md blocks
 	$(PY) -m evaluation.report --readme README.md MODEL_CARD.md
+
+# ---- Docker Hub image (code + config + unit tests; data and outputs are mounted) ----
+HUB       ?= georgechung/crop-mapping
+hub-build:       ## build the Docker Hub image, CPU variant (tags VERSION-cpu, cpu, latest)
+	docker build -t $(HUB):$(VERSION)-cpu -t $(HUB):cpu -t $(HUB):latest -t $(CPU_IMAGE) \
+	  --build-arg BASE_IMAGE=tensorflow/tensorflow:2.15.0 --build-arg VERSION=$(VERSION) .
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp $(HUB):$(VERSION)-cpu test
+hub-build-gpu:   ## build the GPU variant (tags VERSION-gpu, gpu)
+	docker build -t $(HUB):$(VERSION)-gpu -t $(HUB):gpu --build-arg VERSION=$(VERSION) .
+hub-push:        ## push the CPU tags (needs `docker login`); hub-push-gpu for the GPU tags
+	for t in $(VERSION)-cpu cpu latest; do docker push $(HUB):$$t; done
+hub-push-gpu:
+	for t in $(VERSION)-gpu gpu; do docker push $(HUB):$$t; done
+
+# ---- static Earth Engine demo: precomputed maps of RUN's MODEL as EE assets ----
+maps:            ## prediction maps for all regions -> GCS -> EE assets pred_MODEL_V_<region> (static app mode)
+	$(DOCKER_TF) $(CPU_IMAGE) -m models.predict_regions --model artifacts/runs/$(RUN)/$(MODEL)/best.keras \
+	  --out artifacts/maps/$(MODEL)/$(VERSION) $(TF_QUIET)
+	gcloud storage cp --quiet artifacts/maps/$(MODEL)/$(VERSION)/pred_*.tif gs://$(BUCKET)/predictions/$(MODEL)/$(VERSION)/
+	$(PY) ee/upload_assets.py --maps gs://$(BUCKET)/predictions/$(MODEL)/$(VERSION) --model $(MODEL) --alias $(V) --wait
+gallery:         ## Earth Engine renders of the app layers for all regions -> reports/figures/ee_static_demo_V.png
+	$(PY) ee/render_gallery.py --alias $(V)

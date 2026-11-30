@@ -1,12 +1,14 @@
-# Keep the build context to code + config (data and outputs come from GCS).
+# Build context: code, config and unit tests only (data and outputs come from mounts or GCS).
 .git
 .github
 .dvc
 data/
 artifacts/
 reports/
-tests/
+tests/data/
+tests/models/
 cloud/
+ee/
 **/__pycache__
 .pytest_cache
 *.md

@@ -1,24 +1,29 @@
 /**
- * Crop map from the Vertex AI U-Net (crop_mapping_gcp), for the Earth Engine Code Editor.
+ * Corn / soybean / other map from the crop_mapping_gcp U-Net, for the Code Editor or as an EE App.
  *
- * 1. Select Cloud project project-8782434a-5e8c-41a0-b18 (project picker, top right).
- * 2. Set ENDPOINT to the path printed by `make endpoint`, VERSION to the deployed registry alias.
- * 3. Run. The map opens at zoom 14 over REGION. The prediction layers only show at zoom >= 14:
- *    the model runs on 10 m pixels, so a zoomed-out view would request thousands of tiles.
- * 4. Tasks tab: run "unet_ee_<region>_<version>". Download the GeoTIFF from Drive (folder
- *    cropmap_ee) into data/ee/, then:  make parity EE=data/ee/unet_ee_<region>_<version>.tif
+ * One script, two modes:
+ *   static (default)  precomputed U-Net maps stored as assets (`make maps`): always works, never
+ *                     calls Vertex AI, costs nothing to keep online.
+ *   live              runs the model on the Vertex AI endpoint (ee.Model.fromVertexAi); needs a
+ *                     deployed model (`make deploy`). In the app, add  #mode=live  to the URL.
+ * Region: the drop-down, or  #region=<name>  in the URL (both can be combined with &).
  *
- * Inputs: the exported training rasters, ingested as assets by `make ee-assets`, so the model
- * sees exactly the bands it was trained and evaluated on. INPUT = 'composite' is for running
- * anywhere else, once buildComposite() reproduces the original export recipe.
+ * Code Editor: select project project-8782434a-5e8c-41a0-b18 and Run.
+ * Parity export (live mode only): set DEFAULT_MODE = 'live' and EXPORT_TASK = true, Run, start the
+ * task in the Tasks tab, save the GeoTIFF into data/ee/, then `make parity EE=data/ee/<file>.tif`.
+ * Keep EXPORT_TASK = false when publishing: apps cannot start export tasks.
  */
 
 var PROJECT = 'project-8782434a-5e8c-41a0-b18';
 var ENDPOINT = 'projects/project-8782434a-5e8c-41a0-b18/locations/us-central1/endpoints/5229695665877024768';
-var VERSION = 'v0-2-0';          // registry alias of the deployed model (`make serving-status`; names only)
-var REGION = 'in_lafayette';     // ia_ames | il_champaign | mn_mankato | ne_mead | in_lafayette
-var INPUT = 'asset';             // 'asset' (exact training inputs) | 'composite'
-var MIN_ZOOM = 14;
+var STATIC_ALIAS = 'v0-2-0';     // version of the precomputed maps (assets pred_unet_<alias>_<region>)
+var LIVE_ALIAS = 'v0-2-0';       // version deployed on the endpoint (`make serving-status`; names only)
+var DEFAULT_MODE = 'static';     // 'static' | 'live'
+var DEFAULT_REGION = 'in_lafayette';
+var EXPORT_TASK = false;         // true only in the Code Editor, for `make parity`
+var LIVE_MIN_ZOOM = 14;          // live inference runs on 10 m pixels: keep the view small
+
+var MODE = ui.url.get('mode', DEFAULT_MODE) === 'live' ? 'live' : 'static';
 
 // The 21 model inputs, in training order: <feature>_<period>, export scale (x1e4).
 var FEATURES = ['b2', 'b3', 'b4', 'b8', 'b11', 'b12', 'ndvi'];
@@ -29,6 +34,17 @@ PERIODS.forEach(function (p) { FEATURES.forEach(function (f) { BANDS.push(f + '_
 var CLASSES = ['other', 'corn', 'soybean'];
 var PALETTE = ['257de0', 'f47230', '00b894'];   // same class colours as reports/figures
 var WRONG = 'dc3c3d';
+
+var REGIONS = ['ia_ames', 'il_champaign', 'mn_mankato', 'ne_mead', 'in_lafayette'];
+var REGION_LABELS = {
+  ia_ames: 'Ames, Iowa (training)',
+  il_champaign: 'Champaign, Illinois (training)',
+  mn_mankato: 'Mankato, Minnesota (training)',
+  ne_mead: 'Mead, Nebraska (validation)',
+  in_lafayette: 'Lafayette, Indiana (test, never seen in training)'
+};
+var startRegion = ui.url.get('region', DEFAULT_REGION);
+if (REGIONS.indexOf(startRegion) < 0) { startRegion = DEFAULT_REGION; }
 
 // Pixel grid of the training rasters: EPSG:5070, 10 m, origin offset 5 m from the default grid.
 var GRID = ee.Projection('EPSG:5070', [10, 0, 5, 0, -10, 5]);
@@ -45,92 +61,115 @@ function regionRect(name) {
   return ee.Geometry.Rectangle([e.x0, e.y0 - 10 * e.h, e.x0 + 10 * e.w, e.y0], 'EPSG:5070', false);
 }
 
-function buildComposite(geometry) {
-  throw new Error('buildComposite() must reproduce the original cornbelt_*_2024 export recipe ' +
-    '(Sentinel-2 SR dates for p1/p2/p3, cloud masking, compositing, x1e4 scale, band names). ' +
-    'Use INPUT = "asset" until then.');
+var model = null;
+if (MODE === 'live') {
+  model = ee.Model.fromVertexAi({
+    endpoint: ENDPOINT,
+    inputTileSize: [64, 64],
+    inputOverlapSize: [16, 16],    // per edge: 96x96 px per request, ~1.03 MB < 1.5 MB maxPayloadBytes
+    proj: GRID,
+    fixInputProj: true,
+    outputBands: {probs: {type: ee.PixelType.float(), dimensions: 1}}
+  });
 }
 
-var footprint = regionRect(REGION);
-var features, label = null;
-if (INPUT === 'asset') {
-  var src = ee.Image('projects/' + PROJECT + '/assets/cropmap/cornbelt_' + REGION + '_2024');
-  features = src.select(BANDS).toFloat();
-  label = src.select('label');
-} else {
-  features = buildComposite(footprint);
+// Inputs, label and U-Net output for one region, in the current mode.
+function regionImages(region) {
+  var src = ee.Image('projects/' + PROJECT + '/assets/cropmap/cornbelt_' + region + '_2024');
+  var features = src.select(BANDS).toFloat();
+  var hasData = features.reduce(ee.Reducer.anyNonZero());   // no-data corners: every band is 0
+  var out = {features: features, hasData: hasData, label: src.select('label')};
+  if (MODE === 'live') {
+    var probs = model.predictImage(features);                // per pixel: [other, corn, soybean]
+    out.predicted = probs.arrayArgmax().arrayGet([0]).toByte().rename('class').updateMask(hasData);
+    out.confidence = probs.arrayReduce(ee.Reducer.max(), [0]).arrayGet([0]).updateMask(hasData);
+    out.name = 'U-Net ' + LIVE_ALIAS + ' (live, Vertex AI)';
+  } else {
+    var pred = ee.Image('projects/' + PROJECT + '/assets/cropmap/pred_unet_' + STATIC_ALIAS + '_' + region);
+    out.predicted = pred.select('class');
+    out.confidence = pred.select('confidence').divide(100);
+    out.name = 'U-Net ' + STATIC_ALIAS + ' (precomputed)';
+  }
+  return out;
 }
-var hasData = features.reduce(ee.Reducer.anyNonZero());   // no-data corners: every band is 0
 
-var model = ee.Model.fromVertexAi({
-  endpoint: ENDPOINT,
-  inputTileSize: [64, 64],
-  inputOverlapSize: [16, 16],      // 96x96 px per request, ~1.03 MB < 1.5 MB maxPayloadBytes default
-  proj: GRID,
-  fixInputProj: true,
-  outputBands: {probs: {type: ee.PixelType.float(), dimensions: 1}}
-});
-var probs = model.predictImage(features);                 // per pixel: [other, corn, soybean]
-var predicted = probs.arrayArgmax().arrayGet([0]).toByte().rename('class').updateMask(hasData);
-var confidence = probs.arrayReduce(ee.Reducer.max(), [0]).arrayGet([0])
-    .rename('confidence').updateMask(hasData);
-
-// ---- map ----
-Map.setOptions('HYBRID');
-Map.centerObject(footprint, MIN_ZOOM);
-Map.addLayer(features.select(['b4_p2', 'b3_p2', 'b2_p2']).updateMask(hasData),
-             {min: 0, max: 2500}, 'Sentinel-2 true colour (p2)');
-if (label) {
-  Map.addLayer(label.updateMask(label.neq(255)), {min: 0, max: 2, palette: PALETTE}, 'Label (CDL-derived)', false);
-}
-var modelLayers = [
-  ui.Map.Layer(predicted, {min: 0, max: 2, palette: PALETTE}, 'U-Net ' + VERSION + ' (Vertex AI)'),
-  ui.Map.Layer(confidence, {min: 0.5, max: 1, palette: ['f2f2f2', '1f1f1f']}, 'Confidence (max probability)', false)
-];
-if (label) {
-  modelLayers.push(ui.Map.Layer(predicted.neq(label).selfMask().updateMask(label.neq(255)),
-                                {palette: [WRONG]}, 'Wrong vs label', false));
-}
-modelLayers.forEach(function (l) { Map.layers().add(l); });
-Map.addLayer(ee.Image().byte().paint(footprint, 0, 2), {palette: ['1f1f1f']}, 'Region outline');
-
+// ---- map layers ----
+var modelLayers = [];
+var wanted = [];
 var zoomNote = ui.Label('', {color: '6b6b6b', fontSize: '12px'});
-var wanted = modelLayers.map(function (l) { return l.getShown(); });
+
 function gateByZoom() {
-  var ok = Map.getZoom() >= MIN_ZOOM;
+  var ok = MODE !== 'live' || Map.getZoom() >= LIVE_MIN_ZOOM;
   modelLayers.forEach(function (l, i) { l.setShown(ok && wanted[i]); });
-  zoomNote.setValue(ok ? '' : 'Zoom in to ' + MIN_ZOOM + '+ to run the model.');
+  zoomNote.setValue(ok ? '' : 'Zoom in to ' + LIVE_MIN_ZOOM + '+ to run the live model.');
 }
+
+function show(region) {
+  ui.url.set('region', region);
+  var im = regionImages(region);
+  var footprint = regionRect(region);
+  var label = im.label.updateMask(im.label.neq(255)).updateMask(im.hasData);   // ignore + no-data corners
+  Map.layers().reset();
+  Map.addLayer(im.features.select(['b4_p2', 'b3_p2', 'b2_p2']).updateMask(im.hasData),
+               {min: 0, max: 2500}, 'Sentinel-2 true colour (p2)');
+  Map.addLayer(label, {min: 0, max: 2, palette: PALETTE}, 'Label (CDL-derived)', false);
+  modelLayers = [
+    ui.Map.Layer(im.predicted, {min: 0, max: 2, palette: PALETTE}, im.name),
+    ui.Map.Layer(im.confidence, {min: 0.5, max: 1, palette: ['f2f2f2', '1f1f1f']}, 'Confidence (max probability)'),
+    ui.Map.Layer(im.predicted.neq(label).selfMask(), {palette: [WRONG]}, 'Wrong vs label')
+  ];
+  wanted = [true, false, false];
+  modelLayers.forEach(function (l, i) { l.setShown(wanted[i]); Map.layers().add(l); });
+  Map.addLayer(ee.Image().byte().paint(footprint, 0, 2), {palette: ['1f1f1f']}, 'Region outline');
+  Map.centerObject(footprint, MODE === 'live' ? LIVE_MIN_ZOOM : 13);
+  gateByZoom();
+}
+
+// ---- side panel ----
+function swatch(colour, text) {
+  return ui.Panel([
+    ui.Label('', {backgroundColor: '#' + colour, padding: '8px', margin: '2px 6px 2px 0'}),
+    ui.Label(text, {margin: '2px 0'})
+  ], ui.Panel.Layout.Flow('horizontal'));
+}
+
+var panel = ui.Panel({style: {width: '320px', padding: '8px'}});
+panel.add(ui.Label('Corn and soybean map, 2024', {fontSize: '18px', fontWeight: 'bold'}));
+panel.add(ui.Label('U-Net on three-period Sentinel-2 composites (21 bands, 10 m). Trained on Iowa, ' +
+                   'Illinois and Minnesota; versions chosen on Nebraska; Indiana is never seen in training.',
+                   {fontSize: '12px'}));
+panel.add(ui.Label(MODE === 'live'
+    ? 'Live mode: every tile is predicted by the model on the Vertex AI endpoint.'
+    : 'Showing precomputed U-Net ' + STATIC_ALIAS + ' maps. Live inference: add #mode=live to the ' +
+      'URL while the model is deployed.', {fontSize: '12px', color: '6b6b6b'}));
+panel.add(ui.Label('Region', {fontWeight: 'bold'}));
+panel.add(ui.Select({
+  items: REGIONS.map(function (r) { return {label: REGION_LABELS[r], value: r}; }),
+  value: startRegion,
+  onChange: show
+}));
+panel.add(ui.Label('Classes', {fontWeight: 'bold'}));
+CLASSES.forEach(function (name, i) { panel.add(swatch(PALETTE[i], name)); });
+panel.add(swatch(WRONG, 'wrong vs label (layer off by default)'));
+panel.add(zoomNote);
+ui.root.insert(0, panel);
+
+Map.setOptions('HYBRID');
 Map.onChangeZoom(gateByZoom);
+show(startRegion);
 
-// ---- legend ----
-var legend = ui.Panel({style: {position: 'bottom-left', padding: '8px 12px'}});
-legend.add(ui.Label('U-Net ' + VERSION + ' classes', {fontWeight: 'bold'}));
-CLASSES.forEach(function (name, i) {
-  legend.add(ui.Panel([
-    ui.Label('', {backgroundColor: '#' + PALETTE[i], padding: '8px', margin: '2px 6px 2px 0'}),
-    ui.Label(name, {margin: '2px 0'})
-  ], ui.Panel.Layout.Flow('horizontal')));
-});
-legend.add(ui.Panel([
-  ui.Label('', {backgroundColor: '#' + WRONG, padding: '8px', margin: '2px 6px 2px 0'}),
-  ui.Label('wrong vs label', {margin: '2px 0'})
-], ui.Panel.Layout.Flow('horizontal')));
-legend.add(zoomNote);
-Map.add(legend);
-gateByZoom();
-
-// ---- export on the region raster's exact pixel grid, for `make parity` ----
-var e = EXTENTS[REGION];
-var name = 'unet_ee_' + REGION + '_' + VERSION;
-Export.image.toDrive({
-  image: predicted.unmask(255).toByte(),     // 255 = no data, as in the local prediction maps
-  description: name,
-  fileNamePrefix: name,
-  folder: 'cropmap_ee',
-  region: footprint,
-  crs: 'EPSG:5070',
-  crsTransform: [10, 0, e.x0, 0, -10, e.y0],
-  maxPixels: 1e9
-});
-print('Endpoint', ENDPOINT, 'Region', REGION, 'Export', name + '.tif');
+// ---- parity export on the region raster's exact pixel grid (Code Editor, live mode) ----
+if (EXPORT_TASK && MODE === 'live') {
+  var e = EXTENTS[startRegion];
+  var exportName = 'unet_ee_' + startRegion + '_' + LIVE_ALIAS;
+  Export.image.toDrive({
+    image: regionImages(startRegion).predicted.unmask(255).toByte(),   // 255 = no data
+    description: exportName,
+    fileNamePrefix: exportName,
+    folder: 'cropmap_ee',
+    region: regionRect(startRegion),
+    crs: 'EPSG:5070',
+    crsTransform: [10, 0, e.x0, 0, -10, e.y0],
+    maxPixels: 1e9
+  });
+}

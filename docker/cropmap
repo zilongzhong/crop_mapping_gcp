@@ -1,0 +1,42 @@
+#!/bin/sh
+# Entry point of the crop-mapping image:  docker run <image> <command> [args...]
+set -e
+cmd="${1:-help}"
+if [ $# -gt 0 ]; then shift; fi
+
+case "$cmd" in
+  chips)      exec python -m etl.chips "$@" ;;
+  baselines)  exec python -m models.baselines "$@" ;;
+  train)      exec python -m models.train "$@" ;;
+  ensemble)   exec python -m models.ensemble "$@" ;;
+  export)     exec python -m models.export "$@" ;;
+  figures)    exec python -m evaluation.figures "$@" ;;
+  maps)       exec python -m models.predict_regions "$@" ;;
+  test)       exec python -m pytest -q -p no:cacheprovider tests/unit "$@" ;;
+  help|-h|--help)
+    cat <<'EOF'
+crop-mapping: corn / soybean / other segmentation from Sentinel-2 composites (TF 2.15, Python 3.11)
+
+Commands (run from /app; settings in config/unet.yaml, override with --config):
+  chips       data/raw/*.tif -> data/chips/{train,val,test} + stats.json      (python -m etl.chips)
+  baselines   majority class + random forest -> reports/metrics, artifacts/random_forest
+  train       U-Net / Attention U-Net: train, keep best val epoch, score val/test rasters
+              e.g. train --models unet attention_unet --out-dir artifacts/runs/local
+  ensemble    soft-voting ensemble of a run's models (--models-dir artifacts/runs/<run>)
+  export      Earth Engine-compatible SavedModel (--model <best.keras> --out <dir>)
+  figures     prediction maps figure (--run-id <run>)
+  maps        class + confidence maps of a model for every region (--model <best.keras> --out <dir>)
+  test        unit tests (synthetic rasters, metrics, class weights, ensemble)
+  <anything>  run it directly, e.g. bash or python
+
+Mounts (inputs and outputs live outside the image):
+  -v $PWD/data:/app/data            data/raw/cornbelt_<region>_2024.tif (+ data/chips after `chips`)
+  -v $PWD/reports:/app/reports      metrics, figures
+  -v $PWD/artifacts:/app/artifacts  runs, models, prediction maps
+  -v $PWD/config:/app/config        optional: your own config (random forest / U-Net variants)
+  -u $(id -u):$(id -g) -e HOME=/tmp keep output files owned by you
+GPU tag: add --gpus all.
+EOF
+    ;;
+  *) exec "$cmd" "$@" ;;
+esac

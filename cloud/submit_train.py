@@ -49,7 +49,7 @@ def main():
             "diskSpec": {"bootDiskType": "pd-ssd", "bootDiskSizeGb": 100},
             "containerSpec": {
                 "imageUri": image,
-                "args": ["--models", *args.models,
+                "args": ["train", "--models", *args.models,
                          "--chips-dir", ds["chips"]["fuse"], "--raw-dir", ds["raw"]["fuse"],
                          "--out-dir", out, "--run-id", run_id],
                 "env": [{"name": "IMAGE_URI", "value": image}],

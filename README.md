@@ -7,6 +7,33 @@ Corn Belt sites (2024). A U-Net is trained on Vertex AI, served from a Vertex AI
 from Google Earth Engine with `ee.Model.fromVertexAi`. Every step is reproducible with `make` and
 guarded by tests. See [MODEL_CARD.md](MODEL_CARD.md) for intended use and limitations.
 
+## Demo and reproduction
+
+| | Link |
+|---|---|
+| Earth Engine app (static maps; `#mode=live` while a model is deployed) | https://project-8782434a-5e8c-41a0-b18.projects.earthengine.app/view/cornsoybeanmapping |
+| Docker image (CPU and GPU) | https://hub.docker.com/r/georgechung/crop-mapping |
+| Source code | https://github.com/zilongzhong/crop_mapping_gcp |
+
+![Earth Engine demo layers for all five regions](reports/figures/ee_static_demo_v0-2-0.png)
+
+Reproduce the models with Docker (no Google Cloud account needed). Put the five exported region
+rasters in `data/raw/` (`cornbelt_<region>_2024.tif`, 23 bands, see [Data](#data)); they are kept in a
+private GCS bucket, so ask the authors for access or export them from Earth Engine.
+
+```bash
+docker pull georgechung/crop-mapping:0.2.0-cpu          # or :0.2.0-gpu with --gpus all
+alias cropmap='docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD/data:/app/data \
+  -v $PWD/reports:/app/reports -v $PWD/artifacts:/app/artifacts georgechung/crop-mapping:0.2.0-cpu'
+cropmap test                                            # unit tests inside the image
+cropmap chips                                           # 128 px chips, region split
+cropmap baselines                                       # majority + random forest -> reports/metrics
+cropmap train --models unet attention_unet --out-dir artifacts/runs/local
+```
+The random forest reproduces the reported metrics exactly (seeded); U-Net scores vary slightly with
+hardware and seed. The full Google Cloud workflow (Vertex AI training, registry, endpoint, Earth Engine)
+is under [Workflow](#workflow).
+
 ```mermaid
 flowchart LR
   A[GEE export<br/>5 region GeoTIFFs] --> B[check_raw<br/>pytest]
@@ -158,17 +185,54 @@ settings scores Indiana the same as the offline evaluation.
 Serving image: `us-docker.pkg.dev/vertex-ai/prediction/tf2-cpu.2-15:latest`. Its patch and support
 ended 2026-07-14 and it is available until 2027-01-14; plan the move to a newer TensorFlow before then.
 
-## Earth Engine map
+## Earth Engine app
 
-1. `make ee-assets` (once).
-2. Paste `ee/predict_on_map.js` into the Code Editor with the Cloud project selected; set `ENDPOINT`
-   (from `make endpoint`) and `VERSION` (the deployed alias). Run it and stay at zoom 14 or closer.
-3. Run the export task, save the GeoTIFF from Drive (`cropmap_ee/`) into `data/ee/`, then
-   `make parity EE=data/ee/unet_ee_in_lafayette_<alias>.tif`. Parity needs >= 99.9% coverage,
-   >= 99.5% class agreement with the local map of the same version, and mean IoU within 0.002.
+Demo: https://project-8782434a-5e8c-41a0-b18.projects.earthengine.app/view/cornsoybeanmapping
+
+`ee/predict_on_map.js` is one script with two modes:
+
+| Mode | U-Net layer comes from | Needs | Cost |
+|---|---|---|---|
+| `static` (default) | precomputed maps, assets `cropmap/pred_unet_<alias>_<region>` (`make maps`) | nothing | none |
+| `live` (`#mode=live` in the app URL) | the Vertex AI endpoint, per tile (`ee.Model.fromVertexAi`), zoom 14+ | a deployed model (`make deploy`) | node-hours while deployed |
+
+Add `#region=<name>` to open a region (`ia_ames`, `il_champaign`, `mn_mankato`, `ne_mead`,
+`in_lafayette`); both can be combined, e.g. `#mode=live&region=ne_mead`. The static maps are the
+offline predictions used for the reported metrics, and match the endpoint's output (parity).
+
+```bash
+make ee-assets                    # once: the 5 exported rasters as EE assets (inputs, labels)
+make maps RUN=<run>               # static maps of the current VERSION for all regions -> EE assets
+```
+To publish: paste the script into the Code Editor (project selected), set `STATIC_ALIAS` /
+`LIVE_ALIAS`, keep `EXPORT_TASK = false`, then Apps > publish. If the app shows the basemap but no
+data layers, share the `cropmap` asset folder with the app (Assets tab > Share).
+
+Parity check (Code Editor, model deployed): set `DEFAULT_MODE = 'live'` and `EXPORT_TASK = true`,
+run, start the task, save the GeoTIFF from Drive (`cropmap_ee/`) into `data/ee/`, then
+`make parity EE=data/ee/unet_ee_<region>_<alias>.tif`. Parity needs >= 99.9% coverage, >= 99.5% class
+agreement with the local map of the same version, and mean IoU within 0.002.
 
 The script runs on the ingested training rasters. Running anywhere else needs `buildComposite()` to
 reproduce the original Sentinel-2 export recipe (dates, cloud masking, compositing, scale).
+
+## Docker image
+
+`georgechung/crop-mapping` on Docker Hub (tags `0.2.0-cpu`, `cpu`, `latest`; GPU: `0.2.0-gpu`, `gpu`): TF 2.15, Python 3.11,
+scikit-learn and the code for data prep, baselines, U-Net training, ensemble, maps and export, plus
+unit tests. Data and outputs are mounted; `config/unet.yaml` can be replaced to train variants.
+
+```bash
+docker run --rm georgechung/crop-mapping                     # help
+docker run --rm georgechung/crop-mapping test                # unit tests inside the image
+docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp \
+  -v $PWD/data:/app/data -v $PWD/reports:/app/reports -v $PWD/artifacts:/app/artifacts \
+  georgechung/crop-mapping baselines                         # majority + random forest
+docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v $PWD/data:/app/data -v $PWD/artifacts:/app/artifacts \
+  georgechung/crop-mapping train --models unet --out-dir artifacts/runs/local
+```
+Build and push: `make hub-build hub-push` (needs `docker login -u georgechung` with a Docker Hub
+access token). Vertex AI training uses the same Dockerfile with the GPU base, from Artifact Registry.
 
 ## Versions and rollback
 
