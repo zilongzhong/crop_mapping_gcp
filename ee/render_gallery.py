@@ -57,8 +57,8 @@ def main():
     white = ee.Image.constant([255, 255, 255]).visualize(min=0, max=255)
     blank = ee.Image.constant(0).visualize(palette=[IGNORE])
 
-    cols = ["Sentinel-2 true colour (p2)", f"U-Net {args.alias} (app layer)", "Label (CDL-derived)", "Wrong vs label"]
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": INK})
+    cols = ["Sentinel-2 (p2)", f"U-Net {args.alias}", "Label (CDL)", "Wrong vs label"]
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 16, "text.color": INK})
     fig, axes = plt.subplots(len(REGIONS), 4, figsize=(13, 3.3 * len(REGIONS)), dpi=130, facecolor="white")
     for row, (region, title) in enumerate(REGIONS.items()):
         src = ee.Image(f"{root}/cornbelt_{region}_2024")
@@ -82,16 +82,16 @@ def main():
             for s in ax.spines.values():
                 s.set_color("#d9d9d9")
             if row == 0:
-                ax.set_title(cols[col], fontsize=11, fontweight="bold", loc="left")
-        axes[row, 0].set_ylabel(title, fontsize=11, color=INK)
-        axes[row, 3].text(0, -0.04, f"{wrong_rate:.2%} of scored pixels wrong", transform=axes[row, 3].transAxes,
-                          fontsize=9, color=MUTED, va="top")
+                ax.set_title(cols[col], fontsize=17, fontweight="bold", loc="left")
+        axes[row, 0].set_ylabel(title, fontsize=17, color=INK)
+        axes[row, 3].text(0, -0.03, f"{wrong_rate:.2%} wrong", transform=axes[row, 3].transAxes,
+                          fontsize=16, color=MUTED, va="top")
     handles = [Patch(fc="#" + c, label=n) for c, n in zip(PALETTE, CLASSES)]
     handles += [Patch(fc="#" + IGNORE, label="no data / ignore"), Patch(fc="#" + WRONG, label="wrong vs label")]
-    fig.legend(handles=handles, loc="upper center", ncol=5, frameon=False, bbox_to_anchor=(0.5, 0.995))
-    fig.suptitle("Earth Engine demo layers (static mode), rendered by Earth Engine from the app's assets",
-                 x=0.01, y=1.012, ha="left", fontsize=13, fontweight="bold")
-    fig.tight_layout(rect=(0, 0, 1, 0.985))
+    fig.legend(handles=handles, loc="upper center", ncol=3, frameon=False, fontsize=16, bbox_to_anchor=(0.5, 0.995))
+    fig.suptitle("Earth Engine app layers for the five sites", x=0.01, y=1.02, ha="left", fontsize=20,
+                 fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.975))
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, facecolor="white", bbox_inches="tight")
     print(out)

@@ -107,7 +107,7 @@ ee-assets:       ## ingest the 5 region rasters as EE assets (projects/<project>
 parity:          ## EE export vs local pipeline, e.g. make parity EE=data/ee/unet_ee_in_lafayette_v0-1-0.tif
 	$(PY) -m evaluation.parity --ee $(EE)
 results:         ## results tables from saved metrics -> README.md and MODEL_CARD.md blocks
-	$(PY) -m evaluation.report --readme README.md MODEL_CARD.md
+	$(PY) -m evaluation.report --compact README.md --full MODEL_CARD.md
 
 # ---- Docker Hub image (code + config + unit tests; data and outputs are mounted) ----
 HUB       ?= georgechung/crop-mapping

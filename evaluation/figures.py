@@ -1,7 +1,8 @@
 """Side-by-side class maps for one region: label vs random forest vs U-Net vs Attention U-Net.
 
 Rows: full region, a zoomed window, and per-model error maps.
-Usage: python -m evaluation.figures --run-id RUN_ID [--region in_lafayette]
+Each model's map comes from the run recorded in its reports/metrics/<model>.json.
+Usage: python -m evaluation.figures [--region in_lafayette]
 Writes reports/figures/<region>_predictions.png
 """
 import argparse
@@ -75,7 +76,7 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--run-id", help="unused; kept for compatibility (runs come from the metrics files)")
     ap.add_argument("--region", default="in_lafayette")
     ap.add_argument("--zoom", type=int, default=256)
     args = ap.parse_args()
@@ -88,10 +89,15 @@ def main():
     y = clean_labels(x, y_raw, d)
     split = next(s for s, regs in cfg["split"].items() if args.region in regs)
 
-    models = [("Random forest", "random_forest", Path("artifacts/random_forest")),
-              ("U-Net", "unet", Path("artifacts/runs") / args.run_id / "unet"),
-              ("Attention U-Net", "attention_unet", Path("artifacts/runs") / args.run_id / "attention_unet"),
-              ("Ensemble (mean prob.)", "ensemble", Path("artifacts/runs") / args.run_id / "ensemble")]
+    def current(key):
+        """(display title, folder with pred_<region>.tif) of the model in reports/metrics/<key>.json."""
+        info = json.loads((Path(cfg["eval"]["metrics_dir"]) / f"{key}.json").read_text())["train_info"]
+        return Path("artifacts/runs") / info["run_id"] / key, info.get("version")
+
+    models = [("Random forest", "random_forest", Path("artifacts/random_forest"))]
+    for title, key in (("U-Net", "unet"), ("Attention U-Net", "attention_unet"), ("Ensemble", "ensemble")):
+        folder, version = current(key)
+        models.append((f"{title} {version}" if version else title, key, folder))
     preds, subtitles = {}, {}
     for title, key, folder in models:
         preds[key] = read_map(folder / f"pred_{args.region}.tif")
@@ -102,12 +108,12 @@ def main():
     zs = (slice(r0, r0 + args.zoom), slice(c0, c0 + args.zoom))
     scored = y != ignore
 
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": INK,
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 20, "text.color": INK,
                          "axes.titlecolor": INK, "axes.edgecolor": GRID})
     ncol = 2 + len(models)
-    fig, axes = plt.subplots(3, ncol, figsize=(3.8 * ncol, 11.6), dpi=150, facecolor="white")
-    panels = [("Sentinel-2 true colour (p2)", true_color(x, feature_names(d)), ""),
-              ("Label (CDL-derived)", colorize(y, ignore), f"{int(scored.sum()):,} scored pixels")]
+    fig, axes = plt.subplots(3, ncol, figsize=(4.4 * ncol, 15), dpi=110, facecolor="white")
+    panels = [("Sentinel-2", true_color(x, feature_names(d)), "true colour, period 2"),
+              ("Label (CDL)", colorize(y, ignore), f"{int(scored.sum()):,} scored pixels")]
     panels += [(t, colorize(np.where(scored | (preds[k] == ignore), preds[k], preds[k]), ignore), subtitles[k])
                for t, k, _ in models]
 
@@ -117,13 +123,12 @@ def main():
             ax.imshow(img[view], interpolation="nearest")
             ax.set_xticks([]), ax.set_yticks([])
             if row == 0:
-                ax.set_title(title, fontsize=11, fontweight="bold", loc="left", pad=16)
-                ax.text(0, 1.012, sub, transform=ax.transAxes, fontsize=9, color=MUTED, va="bottom")
+                ax.set_title(title, fontsize=26, fontweight="bold", loc="left", pad=34)
+                ax.text(0, 1.015, sub, transform=ax.transAxes, fontsize=21, color=MUTED, va="bottom")
                 for ec, lw in (("white", 3.0), (INK, 1.2)):      # haloed so it shows on dark imagery
                     ax.add_patch(Rectangle((c0, r0), args.zoom, args.zoom, fill=False, ec=ec, lw=lw))
             else:
-                ax.set_title(f"zoom {args.zoom}×{args.zoom} px ({args.zoom * 10 / 1000:.2f} km)",
-                             fontsize=9, color=MUTED, loc="left")
+                ax.set_title(f"zoom {args.zoom * 10 / 1000:.2f} km", fontsize=21, color=MUTED, loc="left")
 
     axes[2, 0].axis("off")
     axes[2, 1].axis("off")
@@ -135,20 +140,20 @@ def main():
         err[wrong] = _hex(ERR_BAD)
         ax.imshow(err, interpolation="nearest")
         ax.set_xticks([]), ax.set_yticks([])
-        ax.set_title(f"{title}: errors", fontsize=10, loc="left")
-        ax.text(0, -0.04, f"{wrong.sum():,} wrong of {scored.sum():,} ({wrong.sum() / scored.sum():.2%})",
-                transform=ax.transAxes, fontsize=9, color=MUTED, va="top")
+        ax.set_title("errors", fontsize=22, loc="left")
+        ax.text(0, -0.03, f"{wrong.sum() / scored.sum():.2%} wrong", transform=ax.transAxes,
+                fontsize=22, color=MUTED, va="top")
 
     handles = [Patch(fc=c, ec="none", label=n) for c, n in zip(CLASS_COLORS, names)]
-    handles += [Patch(fc=IGNORE_COLOR, ec="none", label="ignore / no data (not scored)")]
-    axes[2, 0].legend(handles=handles, loc="upper left", frameon=False, fontsize=10, title="Classes",
-                      title_fontproperties={"weight": "bold"}, alignment="left")
+    handles += [Patch(fc=IGNORE_COLOR, ec="none", label="not scored")]
+    axes[2, 0].legend(handles=handles, loc="upper left", frameon=False, fontsize=23, title="Classes",
+                      title_fontproperties={"weight": "bold", "size": 24}, alignment="left")
     err_handles = [Patch(fc=ERR_OK, ec="none", label="correct"), Patch(fc=ERR_BAD, ec="none", label="wrong")]
-    axes[2, 1].legend(handles=err_handles, loc="upper left", frameon=False, fontsize=10, title="Error maps",
-                      title_fontproperties={"weight": "bold"}, alignment="left")
-    fig.suptitle(f"{args.region} ({split} region, never seen in training) · run {args.run_id}",
-                 x=0.01, ha="left", fontsize=13, fontweight="bold")
-    fig.tight_layout(rect=(0, 0, 1, 0.97))
+    axes[2, 1].legend(handles=err_handles, loc="upper left", frameon=False, fontsize=23, title="Error maps",
+                      title_fontproperties={"weight": "bold", "size": 24}, alignment="left")
+    fig.suptitle(f"Lafayette, Indiana: test region, never seen in training" if args.region == "in_lafayette"
+                 else f"{args.region} ({split} region)", x=0.01, ha="left", fontsize=30, fontweight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.96))
     out = Path("reports/figures") / f"{args.region}_predictions.png"
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, facecolor="white")

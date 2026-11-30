@@ -49,7 +49,7 @@ baseline and a pixel random forest on Indiana in all three headline metrics.
 | Model | Version | OA | Macro F1 | Mean IoU | F1 other | F1 corn | F1 soybean | IoU other | IoU corn | IoU soybean |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Majority class | - | 0.7285 | 0.2810 | 0.2428 | 0.8429 | 0.0000 | 0.0000 | 0.7285 | 0.0000 | 0.0000 |
-| Random forest (pixels) | - | 0.9898 | 0.9820 | 0.9649 | 0.9947 | 0.9630 | 0.9881 | 0.9895 | 0.9287 | 0.9764 |
+| Random forest | - | 0.9898 | 0.9820 | 0.9649 | 0.9947 | 0.9630 | 0.9881 | 0.9895 | 0.9287 | 0.9764 |
 | U-Net (class_weight none) | 0.1.0 | 0.9949 | 0.9903 | 0.9809 | 0.9980 | 0.9840 | 0.9889 | 0.9961 | 0.9685 | 0.9781 |
 | U-Net (class_weight balanced) | 0.2.0 | 0.9953 | 0.9913 | 0.9828 | 0.9980 | 0.9852 | 0.9907 | 0.9960 | 0.9709 | 0.9816 |
 | Attention U-Net | 0.1.0 run | 0.9946 | 0.9899 | 0.9801 | 0.9977 | 0.9834 | 0.9886 | 0.9954 | 0.9673 | 0.9775 |
@@ -60,7 +60,7 @@ baseline and a pixel random forest on Indiana in all three headline metrics.
 | Model | Version | OA | Macro F1 | Mean IoU |
 |---|---|---|---|---|
 | Majority class | - | 0.2976 | 0.1529 | 0.0992 |
-| Random forest (pixels) | - | 0.9897 | 0.9895 | 0.9792 |
+| Random forest | - | 0.9897 | 0.9895 | 0.9792 |
 | U-Net (class_weight none) | 0.1.0 | 0.9884 | 0.9884 | 0.9770 |
 | U-Net (class_weight balanced) | 0.2.0 | 0.9890 | 0.9890 | 0.9782 |
 | Attention U-Net | 0.1.0 run | 0.9884 | 0.9881 | 0.9765 |

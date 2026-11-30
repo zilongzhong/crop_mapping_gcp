@@ -1,10 +1,10 @@
-"""Results tables (Markdown) from the saved metrics, for the README and model card.
+"""Results tables (Markdown) from the saved metrics, for the README and the model card.
 
 Sources: reports/metrics/*.json (baselines, current models), cloud/versions.json +
 artifacts/runs/<run>/unet/metrics.json (every registered U-Net version), reports/parity/*.json.
-`--readme README.md` replaces the block between <!-- results:start --> and <!-- results:end -->.
+Each target file has a block between <!-- results:start --> and <!-- results:end -->.
 
-Usage: python -m evaluation.report [--readme README.md]
+Usage: python -m evaluation.report [--compact README.md] [--full MODEL_CARD.md]
 """
 import argparse
 import json
@@ -24,11 +24,11 @@ def rows(cfg):
     """(label, version, metrics) in display order."""
     md = Path(cfg["eval"]["metrics_dir"])
     out = [("Majority class", "-", load(md / "majority.json")),
-           ("Random forest (pixels)", "-", load(md / "random_forest.json"))]
+           ("Random forest", "-", load(md / "random_forest.json"))]
     versions = load("cloud/versions.json") or {}
     current = load(md / "unet.json")
     seen = set()
-    for alias, v in sorted(versions.items(), key=lambda kv: [int(x) for x in kv[1]["version"].split(".")]):
+    for _, v in sorted(versions.items(), key=lambda kv: [int(x) for x in kv[1]["version"].split(".")]):
         m = load(Path("artifacts/runs") / v["run"] / "unet" / "metrics.json")
         if m is None and current and current["train_info"].get("run_id") == v["run"]:
             m = current
@@ -41,19 +41,35 @@ def rows(cfg):
     for label, name in (("Attention U-Net", "attention_unet"), ("Ensemble (mean prob.)", "ensemble")):
         m = load(md / f"{name}.json")
         if m:
-            out.append((label, versions_for_run(versions, m["train_info"].get("run_id")), m))
+            run = m["train_info"].get("run_id")
+            ver = next((f"{v['version']} run" for v in versions.values() if v["run"] == run), "-")
+            out.append((label, ver, m))
     return [r for r in out if r[2]]
-
-
-def versions_for_run(versions, run):
-    return next((f"{v['version']} run" for v in versions.values() if v["run"] == run), "-")
 
 
 def fmt(x):
     return f"{x:.4f}"
 
 
-def render(cfg):
+def parity_rows():
+    return [json.loads(p.read_text()) for p in sorted(Path("reports/parity").glob("*.json"))]
+
+
+def render_compact(cfg):
+    lines = ["| Model | Version | Nebraska mIoU (val) | Indiana OA | Indiana macro F1 | Indiana mIoU |",
+             "|---|---|---|---|---|---|"]
+    for label, ver, m in rows(cfg):
+        t = m["test"]
+        lines.append(f"| {label} | {ver} | {fmt(m['val']['mean_iou'])} | {fmt(t['overall_accuracy'])} | "
+                     f"{fmt(t['macro_f1'])} | {fmt(t['mean_iou'])} |")
+    for r in parity_rows():
+        lines += ["", f"Earth Engine parity ({Path(r['ee_file']).name}): {r['agreement']:.2%} class agreement "
+                      f"with the local map, mean IoU {r['mean_iou_diff']:+.4f} vs offline "
+                      f"({'passed' if r['passed'] else 'FAILED'})."]
+    return "\n".join(lines)
+
+
+def render_full(cfg):
     names = list(cfg["data"]["classes"].values())
     test_r = ", ".join(cfg["split"]["test"])
     val_r = ", ".join(cfg["split"]["val"])
@@ -75,37 +91,44 @@ def render(cfg):
     for label, ver, m in data:
         s = m["val"]
         lines.append(f"| {label} | {ver} | {fmt(s['overall_accuracy'])} | {fmt(s['macro_f1'])} | {fmt(s['mean_iou'])} |")
-
-    parity = sorted(Path("reports/parity").glob("*.json"))
-    if parity:
+    par = parity_rows()
+    if par:
         lines += ["", "**Earth Engine parity** (`make parity`): EE map from the Vertex AI endpoint vs the local "
                       "map of the same version", "",
                   "| EE export | Run | Coverage | Class agreement | EE mean IoU | Diff vs offline | Result |",
                   "|---|---|---|---|---|---|---|"]
-        for p in parity:
-            r = json.loads(p.read_text())
+        for r in par:
             lines.append(f"| `{Path(r['ee_file']).name}` | {r['run']} | {r['coverage']:.2%} | {r['agreement']:.2%} | "
                          f"{fmt(r['ee']['mean_iou'])} | {r['mean_iou_diff']:+.4f} | "
                          f"{'passed' if r['passed'] else 'FAILED'} |")
     return "\n".join(lines)
 
 
+def write_block(path, md):
+    p = Path(path)
+    s = p.read_text()
+    if START not in s or END not in s:
+        raise SystemExit(f"{p} has no {START} ... {END} block")
+    head, rest = s.split(START, 1)
+    _, tail = rest.split(END, 1)
+    p.write_text(f"{head}{START}\n{md}\n{END}{tail}")
+    print(f"updated {p}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=DEFAULT_CONFIG)
-    ap.add_argument("--readme", nargs="*", default=[], help="files with a results block to refresh")
+    ap.add_argument("--compact", nargs="*", default=[], help="files to fill with the one-table summary")
+    ap.add_argument("--full", nargs="*", default=[], help="files to fill with the per-class tables")
     args = ap.parse_args()
-    md = render(load_config(args.config))
-    print(md)
-    for path in args.readme:
-        p = Path(path)
-        s = p.read_text()
-        if START not in s or END not in s:
-            raise SystemExit(f"{p} has no {START} ... {END} block")
-        head, rest = s.split(START, 1)
-        _, tail = rest.split(END, 1)
-        p.write_text(f"{head}{START}\n{md}\n{END}{tail}")
-        print(f"updated {p}")
+    cfg = load_config(args.config)
+    compact, full = render_compact(cfg), render_full(cfg)
+    if not (args.compact or args.full):
+        print(full)
+    for f in args.compact:
+        write_block(f, compact)
+    for f in args.full:
+        write_block(f, full)
 
 
 if __name__ == "__main__":
