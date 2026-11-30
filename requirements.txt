@@ -4,3 +4,5 @@ pyyaml>=6.0
 pytest>=8.0
 scikit-learn>=1.4
 dvc[gs]>=3.50
+matplotlib>=3.8
+earthengine-api>=1.5

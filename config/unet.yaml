@@ -1,6 +1,6 @@
 # UNet crop-mapping config: data contract, checks, chipping and region split.
 
-version: 0.1.0               # model release; Makefile VERSION and the registry alias follow it
+version: 0.2.0               # model release; Makefile VERSION and the registry alias follow it
 
 data:
   raw_dir: data/raw
@@ -73,7 +73,7 @@ train:
   early_stopping_patience: 15   # on val (ne_mead) mean IoU
   reduce_lr_patience: 5
   augment: true                 # random 90-degree rotations + flips
-  class_weight: none            # none | balanced (inverse class frequency in the loss)
+  class_weight: balanced         # none | balanced (inverse class frequency in the loss)
   seed: 42
 
 predict:                    # full-raster inference for scoring (and later Earth Engine)

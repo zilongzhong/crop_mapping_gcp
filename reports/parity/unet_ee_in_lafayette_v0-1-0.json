@@ -1,0 +1,58 @@
+{
+  "ee_file": "data/ee/unet_ee_in_lafayette_v0-1-0.tif",
+  "region": "in_lafayette",
+  "run": "20261130-032409-t4",
+  "model": "unet",
+  "grid": {
+    "ee_shape": [
+      1098,
+      1080
+    ],
+    "ref_shape": [
+      1098,
+      1080
+    ],
+    "offset_px": [
+      0,
+      0
+    ]
+  },
+  "coverage": 1.0,
+  "agreement": 0.999583,
+  "mean_iou_diff": -0.00021,
+  "thresholds": {
+    "coverage": 0.999,
+    "agreement": 0.995,
+    "miou_abs_diff": 0.002
+  },
+  "passed": true,
+  "ee": {
+    "overall_accuracy": 0.9948976205940301,
+    "macro_f1": 0.9902170458953914,
+    "mean_iou": 0.9806902356144985,
+    "n_pixels": 919179,
+    "per_class": {
+      "other": {
+        "precision": 0.9966046519247007,
+        "recall": 0.9994265327182499,
+        "f1": 0.9980135976103519,
+        "iou": 0.9960350711648169,
+        "support": 669611
+      },
+      "corn": {
+        "precision": 0.9955393598805813,
+        "recall": 0.9725837029157696,
+        "f1": 0.9839276571002091,
+        "iou": 0.9683637823387228,
+        "support": 116573
+      },
+      "soybean": {
+        "precision": 0.9857833720765097,
+        "recall": 0.9916538215722396,
+        "f1": 0.988709882975613,
+        "iou": 0.9776718533399557,
+        "support": 132995
+      }
+    }
+  }
+}

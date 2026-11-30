@@ -154,13 +154,14 @@ def cmd_endpoint(args):
     print(f"predict URL: {API}/{ep}:predict")
     print("deployed:", [(d["id"], d.get("model", "").split("/")[-1]) for d in deployed] or "nothing")
     print(f"""
+// Full map + parity export: ee/predict_on_map.js (set ENDPOINT to the path above).
 // Earth Engine (Code Editor). `image` must carry the 21 training bands, same names and
 // scale as the export (S2 SR x 1e4, NDVI x 1e4), as float.
 var model = ee.Model.fromVertexAi({{
   endpoint: '{ep}',
   inputTileSize: [64, 64],
   inputOverlapSize: [16, 16],      // 96x96 px sent: ~1.03 MB, under the 1.5 MB default
-  proj: ee.Projection('EPSG:5070').atScale(10),
+  proj: ee.Projection('EPSG:5070', [10, 0, 5, 0, -10, 5]),   // training rasters' 10 m grid (5 m offset)
   fixInputProj: true,
   outputBands: {{'probs': {{'type': ee.PixelType.float(), 'dimensions': 1}}}}
 }});

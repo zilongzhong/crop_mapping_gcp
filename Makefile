@@ -17,7 +17,7 @@ EXPORT    := artifacts/export/$(MODEL)/$(VERSION)
 DOCKER_TF := docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $(CURDIR):/work -w /work --entrypoint python
 TF_QUIET  := 2>&1 | grep -vE "^20[0-9]{2}-.*(I|W) tensorflow|AVX|TensorRT|oneDNN|cpu_feature|WARNING:absl"
 
-.PHONY: help data repro test docker-build docker-smoke docker-push stage-data vertex-train vertex-status fetch \
+.PHONY: help data repro test ee-assets parity results docker-build docker-smoke docker-push stage-data vertex-train vertex-status fetch \
         ensemble figures push-model serve-local request-local stop-local upload-model promote deploy \
         predict-test endpoint undeploy serving-status
 
@@ -67,6 +67,7 @@ push-model:      ## EE-compatible SavedModel of RUN's MODEL -> gs://$(BUCKET)/mo
 	gcloud storage rsync -r $(EXPORT) gs://$(BUCKET)/models/$(MODEL)/$(VERSION)
 	gcloud storage cp --quiet $(EXPORT).json gs://$(BUCKET)/models/$(MODEL)/$(VERSION)/model_card.json
 	gcloud storage ls gs://$(BUCKET)/models/$(MODEL)/$(VERSION)/
+	$(PY) -c "import json; p='cloud/versions.json'; v=json.load(open(p)); v['$(V)']={'version':'$(VERSION)','model':'$(MODEL)','run':'$(RUN)','artifact':'gs://$(BUCKET)/models/$(MODEL)/$(VERSION)'}; json.dump(v, open(p,'w'), indent=2)"
 serve-local:     ## TF Serving 2.15.1 in Docker on :8501 with the exported model
 	docker rm -f cropmap-serve >/dev/null 2>&1 || true
 	docker run -d --name cropmap-serve -p 8501:8501 -v $(CURDIR)/$(EXPORT):/models/$(MODEL)/1:ro \
@@ -99,3 +100,11 @@ undeploy:        ## undeploy everything from the endpoint (stops billing)
 	$(PY) cloud/serving.py undeploy --model $(MODEL)
 serving-status:  ## registry versions + deployments
 	$(PY) cloud/serving.py status
+
+# ---- Step 7: Earth Engine ----
+ee-assets:       ## ingest the 5 region rasters as EE assets (projects/<project>/assets/cropmap/...)
+	$(PY) ee/upload_assets.py --wait
+parity:          ## EE export vs local pipeline, e.g. make parity EE=data/ee/unet_ee_in_lafayette_v0-1-0.tif
+	$(PY) -m evaluation.parity --ee $(EE)
+results:         ## results tables from saved metrics -> README.md and MODEL_CARD.md blocks
+	$(PY) -m evaluation.report --readme README.md MODEL_CARD.md

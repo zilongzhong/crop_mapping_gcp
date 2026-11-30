@@ -1,0 +1,10 @@
+{
+  "job": "projects/922248752342/locations/us-central1/customJobs/3315914666059759616",
+  "run_id": "20261130-143848-t4",
+  "out": "gs://xesa-cropmap/runs/20261130-143848-t4",
+  "image": "us-central1-docker.pkg.dev/project-8782434a-5e8c-41a0-b18/cropmap/unet-train:20261130-143613",
+  "gpu": "T4",
+  "models": [
+    "unet"
+  ]
+}

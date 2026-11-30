@@ -287,8 +287,8 @@ stages:
       size: 1429
     - path: reports/metrics/unet.json
       hash: md5
-      md5: 68c07129d052d0c119b223d65d03b2e6
-      size: 1555
+      md5: aeec6adfd08a519985c484e02c82ff69
+      size: 1683
     - path: tests/models/test_beat_baselines.py
       hash: md5
       md5: d0d6ba028c821d9e6182676c52342f53
@@ -311,5 +311,5 @@ stages:
     outs:
     - path: reports/check_models.xml
       hash: md5
-      md5: 6bb8a29498b42e41b73b1594639a7ceb
+      md5: f72a2ce2f24ef72e0025667f85b4f9ca
       size: 1590
