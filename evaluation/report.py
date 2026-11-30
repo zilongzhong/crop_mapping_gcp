@@ -58,10 +58,13 @@ def parity_rows():
 def render_compact(cfg):
     lines = ["| Model | Version | Nebraska mIoU (val) | Indiana OA | Indiana macro F1 | Indiana mIoU |",
              "|---|---|---|---|---|---|"]
-    for label, ver, m in rows(cfg):
-        t = m["test"]
-        lines.append(f"| {label} | {ver} | {fmt(m['val']['mean_iou'])} | {fmt(t['overall_accuracy'])} | "
-                     f"{fmt(t['macro_f1'])} | {fmt(t['mean_iou'])} |")
+    data = rows(cfg)
+    cells = [[fmt(m["val"]["mean_iou"]), fmt(m["test"]["overall_accuracy"]), fmt(m["test"]["macro_f1"]),
+              fmt(m["test"]["mean_iou"])] for _, _, m in data]
+    best = [max(col) for col in zip(*cells)]          # higher is better; compared at displayed precision
+    for (label, ver, _), row in zip(data, cells):
+        shown = [f"**{v}**" if v == b else v for v, b in zip(row, best)]
+        lines.append(f"| {label} | {ver} | " + " | ".join(shown) + " |")
     for r in parity_rows():
         lines += ["", f"Earth Engine parity ({Path(r['ee_file']).name}): {r['agreement']:.2%} class agreement "
                       f"with the local map, mean IoU {r['mean_iou_diff']:+.4f} vs offline "

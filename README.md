@@ -86,9 +86,9 @@ make results gallery                       # tables below and in MODEL_CARD.md; 
 | Model | Version | Nebraska mIoU (val) | Indiana OA | Indiana macro F1 | Indiana mIoU |
 |---|---|---|---|---|---|
 | Majority class | - | 0.0992 | 0.7285 | 0.2810 | 0.2428 |
-| Random forest | - | 0.9792 | 0.9898 | 0.9820 | 0.9649 |
+| Random forest | - | **0.9792** | 0.9898 | 0.9820 | 0.9649 |
 | U-Net (class_weight none) | 0.1.0 | 0.9770 | 0.9949 | 0.9903 | 0.9809 |
-| U-Net (class_weight balanced) | 0.2.0 | 0.9782 | 0.9953 | 0.9913 | 0.9828 |
+| U-Net (class_weight balanced) | 0.2.0 | 0.9782 | **0.9953** | **0.9913** | **0.9828** |
 | Attention U-Net | 0.1.0 run | 0.9765 | 0.9946 | 0.9899 | 0.9801 |
 | Ensemble (mean prob.) | 0.1.0 run | 0.9784 | 0.9951 | 0.9907 | 0.9816 |
 
