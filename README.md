@@ -61,7 +61,8 @@ make undeploy                              # remove the model from the endpoint 
 ```bash
 make ee-assets                             # once: the five input rasters as Earth Engine assets
 make maps                                  # precomputed U-Net maps as assets (the app's static mode)
-# publish ee/predict_on_map.js from the Code Editor as an app
+# publish ee/predict_on_map.js from the Code Editor as an app, then share the cropmap
+# assets with the app's service account (<app-name>-<id>@<project>.iam.gserviceaccount.com) as Reader
 make parity EE=data/ee/unet_ee_in_lafayette_v0-2-0.tif   # after a live-mode export from the script
 ```
 

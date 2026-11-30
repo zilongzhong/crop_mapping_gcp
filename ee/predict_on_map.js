@@ -6,7 +6,8 @@
  *                     calls Vertex AI, costs nothing to keep online.
  *   live              runs the model on the Vertex AI endpoint (ee.Model.fromVertexAi); needs a
  *                     deployed model (`make deploy`). In the app, add  #mode=live  to the URL.
- * Region: the drop-down, or  #region=<name>  in the URL (both can be combined with &).
+ * Region: the drop-down, or  #region=<name>  in the URL; Earth Engine separates parameters with ;
+ *   e.g.  #mode=live;region=ne_mead;
  *
  * Code Editor: select project project-8782434a-5e8c-41a0-b18 and Run.
  * Parity export (live mode only): set DEFAULT_MODE = 'live' and EXPORT_TASK = true, Run, start the
